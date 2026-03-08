@@ -1,0 +1,132 @@
+================================================================================
+STATE BANK OF INDIA - USER REQUIREMENT DOCUMENT (URF)
+================================================================================
+Document ID: URF-NDVP-2024-001
+Project: SBI Core Banking System (CBS) - Bulk NEFT Enhancement
+Change Request Reference: CR000042
+Date: March 2025
+Version: 1.0
+================================================================================
+
+1. USER REQUIREMENTS - MODULE OVERVIEW
+--------------------------------------
+Module: NDVP (NEFT/RTGS)
+Functionality: Bulk NEFT Payment Processing with Maker-Checker
+Brief Description: Users (CBS operators) need to process larger bulk NEFT files (up to 2000 transactions), with mandatory second-level approval for high-value batches (Rs. 10 Lakh and above), and full audit trail for compliance.
+
+2. SCOPE OF CHANGE (USER PERSPECTIVE)
+-------------------------------------
+Users will experience:
+- Ability to upload bulk NEFT files with up to 2000 transactions (previously 500)
+- For files totaling Rs. 10 Lakh or more: workflow requires a second user (checker) to approve before processing
+- Visibility of pending checker approval status
+- Notification when checker approves or rejects
+- Audit trail accessible for compliance officers
+
+3. EXECUTIVE SUMMARY (USER VIEW)
+--------------------------------
+Branch operations need to process more bulk NEFT payments per file to improve efficiency. High-value bulk payments require dual authorization for security. All changes are in CBS operator screens and backend; no impact on customer-facing channels (Internet Banking, Mobile, ATM).
+
+4. EXISTING USER WORKFLOW
+-------------------------
+Current Flow (CBS Operator):
+1. Operator logs into CBS with NEFT operator role
+2. Navigates to Bulk NEFT Upload screen
+3. Selects debit account and uploads CSV file (max 500 rows)
+4. System validates; shows summary (count, total amount)
+5. Operator clicks Submit; batch is queued
+6. Processing status visible in Batch Status screen
+7. No second approval required; single operator handles end-to-end
+
+5. USER REQUIREMENTS - DETAILED
+-------------------------------
+
+UR-1: Batch Size Increase
+- User shall be able to upload bulk NEFT file with maximum 2000 transactions (configurable by admin)
+- If file exceeds limit, system shall display error: "Batch size exceeds limit. Maximum allowed: [value]"
+- User shall be able to split file and upload in multiple batches
+
+UR-2: Maker-Checker Workflow
+- For bulk files with total amount >= Rs. 10,00,000 (configurable): 
+  - User (Maker) submits file; status shows "Pending Checker Approval"
+  - Checker (different user) receives notification
+  - Checker can Approve or Reject with mandatory remarks
+  - If approved: processing starts; Maker receives "Approved" notification
+  - If rejected: Maker receives "Rejected" notification with remarks; can correct and re-upload
+- For bulk files with total amount < Rs. 10,00,000: processing starts immediately (no checker)
+
+UR-3: Audit & Compliance
+- System shall log: file upload (user, time, IP), checker action (approve/reject), batch completion
+- Compliance user shall be able to view audit log filtered by batch ID, user, date range
+- Audit data retained for 7 years
+
+UR-4: User Roles
+- MAKER: Upload and submit bulk NEFT; view own pending batches
+- CHECKER: Approve or reject batches above threshold; cannot approve own batches
+- VIEWER: Read-only access to audit log
+- One user cannot be both Maker and Checker for same branch
+
+6. USE CASES
+------------
+
+UC-1: Maker Submits Small Bulk File (< Rs. 10 Lakh)
+Precondition: Maker logged in, has valid bulk NEFT file (e.g., 800 txns, Rs. 3 Lakh total)
+Steps: Upload file -> Validate -> Submit
+Expected: Batch processes immediately; audit log created
+
+UC-2: Maker Submits Large Bulk File (>= Rs. 10 Lakh)
+Precondition: Maker logged in, file has 1200 txns, Rs. 25 Lakh total
+Steps: Upload file -> Validate -> Submit
+Expected: Status = Pending Checker; Checker notified
+
+UC-3: Checker Approves
+Precondition: Batch pending approval
+Steps: Checker logs in -> Views pending list -> Selects batch -> Clicks Approve -> Enters remarks
+Expected: Batch moves to processing; Maker notified
+
+UC-4: Checker Rejects
+Precondition: Batch pending approval
+Steps: Checker selects batch -> Clicks Reject -> Enters mandatory remarks
+Expected: Batch status = Rejected; Maker notified with remarks
+
+UC-5: File Exceeds Batch Limit
+Precondition: File has 2200 transactions
+Steps: Maker uploads file
+Expected: Error "Batch size exceeds limit. Maximum allowed: 2000"; upload rejected
+
+7. ASSUMPTIONS (USER CONTEXT)
+-----------------------------
+- Users have been trained on maker-checker concept
+- Checker is available during business hours (4-hour SLA)
+- CSV format remains same; no change to file structure
+- Users understand error messages NEFT_BULK_001 and NEFT_BULK_002
+
+8. USER TYPE & CAPABILITY
+-------------------------
+- NEFT_BULK_MAKER: Can upload, validate, submit bulk NEFT; view own batches
+- NEFT_BULK_CHECKER: Can approve/reject; view all pending batches for branch
+- NEFT_AUDIT_VIEWER: Read-only audit log access
+- Branch Manager: Receives escalation if checker does not act within 4 hours
+
+9. MAKER-CHECKER (USER WORKFLOW)
+--------------------------------
+- Maker and Checker must be different users
+- Checker cannot modify file; only approve or reject
+- Mandatory remarks on rejection
+- 4-hour SLA; escalation to Branch Manager if not acted upon
+
+10. ACCEPTANCE CRITERIA
+-----------------------
+AC-1: User can successfully upload and process bulk file with 2000 transactions (total < Rs. 10 Lakh)
+AC-2: User receives "Pending Checker" when file total >= Rs. 10 Lakh
+AC-3: Checker can approve; Maker receives approval notification; batch processes
+AC-4: Checker can reject; Maker receives rejection with remarks
+AC-5: User cannot upload file with > 2000 transactions
+AC-6: Audit log shows all actions with user, timestamp, batch ID
+AC-7: Same user cannot approve own batch
+
+11. REFERENCES
+--------------
+- SBI CBS User Manual - NEFT Module
+- URF-NDVP-2024-001 (this document)
+- BRF-NDVP-2024-001 (linked BRF)

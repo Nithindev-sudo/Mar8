@@ -1,0 +1,187 @@
+================================================================================
+STATE BANK OF INDIA - BUSINESS REQUIREMENT DOCUMENT (BRF)
+================================================================================
+Document ID: BRF-NDVP-2024-001
+Project: SBI Core Banking System (CBS) - NEFT/RTGS Module
+Change Request Reference: CR000042
+Date: March 2025
+Version: 1.0
+================================================================================
+
+1. MODULE & FUNCTIONALITY OVERVIEW
+----------------------------------
+Module: NDVP (National Electronic Funds Transfer / Real Time Gross Settlement)
+Functionality: Bulk NEFT Payment Processing Enhancement with Maker-Checker
+Brief Description: Enhancement of the existing bulk NEFT payment processing in CBS to support increased batch limits (from 500 to 2000 transactions per batch), implement mandatory maker-checker for amounts above Rs. 10 Lakhs, and add comprehensive audit logging for RBI compliance.
+
+2. SCOPE OF CHANGE
+------------------
+The scope of this change is confined strictly to the CBS NEFT module. The following are in scope:
+- Modification of bulk NEFT batch processing logic to increase max batch size from 500 to 2000 transactions
+- Introduction of mandatory maker-checker approval workflow for bulk NEFT files where total amount exceeds Rs. 10,00,000
+- Implementation of detailed transaction-level logging in new table CBS_NEFT_AUDIT_LOG for RBI audit trail
+- Addition of new CBS parameters (ED1P, ED2P, ED3P) for configurable batch limits and maker-checker thresholds
+- Update to existing NEFT interface handlers to pass enhanced metadata for audit
+
+Out of Scope:
+- UI changes to INB (Internet Banking) or SSK (Smart Sankat) portal
+- Changes to ATM or POS systems
+- Modifications to the Notification Engine front-end
+
+3. EXECUTIVE SUMMARY
+--------------------
+State Bank of India requires enhancement of the Core Banking System's bulk NEFT processing capability to meet increased operational volume and regulatory audit requirements. The change introduces a configurable batch size increase, mandatory maker-checker for high-value bulk payments, and comprehensive audit logging. All changes are contained within CBS and do not affect external channels. Expected implementation timeline: 8 weeks. Dependencies: None on external systems. Data migration: Not applicable for new audit table (starts fresh post-deployment).
+
+4. EXISTING FUNCTIONALITY & CURRENT PROCESS FLOW
+------------------------------------------------
+Current State:
+- Bulk NEFT is processed via CBS batch job NEFT_BULK_PROC_JOB which runs every 15 minutes
+- Maximum batch size is 500 transactions per file (hardcoded)
+- No maker-checker - single user can initiate and authorize bulk files
+- Audit logging exists at file level only in CBS_NEFT_BATCH_LOG (batch_id, user_id, timestamp, status)
+- Parameters ED1P (max batch size) and ED2P (maker-checker threshold) exist but are not used for bulk NEFT
+
+Current Process Flow:
+1. User uploads bulk NEFT file (CSV) via CBS operator screen
+2. CBS validates file format and debit account
+3. Batch is queued for NEFT_BULK_PROC_JOB
+4. Job processes all transactions in batch; success/failure written to CBS_NEFT_BATCH_LOG
+5. No secondary approval required regardless of amount
+
+5. TECHNICAL FEASIBILITY
+------------------------
+Feasible. All proposed changes utilise existing CBS infrastructure:
+- NEFT processing engine supports variable batch sizes (code change required)
+- Maker-checker framework already exists for RTGS; can be extended for bulk NEFT
+- Database: New table CBS_NEFT_AUDIT_LOG can be added; no schema change to core NEFT tables
+- Parameter table CBS_SYS_PARAM already supports ED1P, ED2P, ED3P - values need to be set
+- No new integration; existing NEFT gateway interface remains unchanged
+
+6. PROPOSED SOLUTION DETAILS
+----------------------------
+6.1 Batch Size Enhancement
+- Read ED1P parameter (default: 2000) for max transactions per batch
+- Validate uploaded file row count against ED1P; reject if exceeded
+- Process in chunks of 500 internally (no change to NEFT gateway batch submission rules)
+
+6.2 Maker-Checker Implementation
+- Read ED2P parameter (default: 1000000) for maker-checker threshold in rupees
+- Calculate total amount of bulk file; if >= ED2P, route to checker queue
+- Checker must be different user; cannot approve own file
+- Checker approval triggers NEFT_BULK_PROC_JOB; rejection logs and notifies maker
+
+6.3 Audit Logging
+- New table CBS_NEFT_AUDIT_LOG: txn_id, batch_id, user_id, checker_id (if applicable), amount, beneficiary_count, status, timestamp, ip_address
+- Log written on: file upload, checker approval/rejection, batch completion
+- Retention: 7 years per RBI guideline (ED3P can store retention period in months)
+
+6.4 Parameter Configuration
+- ED1P: Max batch size (default 2000)
+- ED2P: Maker-checker threshold amount in Rs. (default 1000000)
+- ED3P: Audit log retention months (default 84 for 7 years)
+- OfficeDB: No change
+- Error Message: New error code NEFT_BULK_001 for "Batch size exceeds limit"; NEFT_BULK_002 for "Checker approval pending"
+
+7. ASSUMPTIONS
+--------------
+- CBS NEFT module is on supported version; no upgrade required
+- Maker-checker user roles (MAKER, CHECKER) already exist in CBS user management
+- RBI NEFT settlement timings remain unchanged; bulk processing fits within cut-off window
+- Storage capacity for CBS_NEFT_AUDIT_LOG is adequate (estimated 50 MB/month for 2000 txns/day)
+- INB and SSK will continue to use existing single-transaction NEFT flow; no change
+
+8. LOG WRITING IN DATABASE
+--------------------------
+New table CBS_NEFT_AUDIT_LOG with columns: AUDIT_ID (PK), BATCH_ID, TXN_ID, USER_ID, CHECKER_ID, AMOUNT, BENEFICIARY_COUNT, ACTION (UPLOAD/APPROVE/REJECT/COMPLETE), STATUS, TIMESTAMP, IP_ADDRESS, REMARKS.
+- INSERT on file upload (ACTION=UPLOAD)
+- INSERT on checker approval (ACTION=APPROVE)
+- INSERT on checker rejection (ACTION=REJECT)
+- UPDATE on batch completion (ACTION=COMPLETE)
+- Index on BATCH_ID, USER_ID, TIMESTAMP for query performance
+
+9. LIMITATIONS
+--------------
+- Batch size cannot exceed 2000 due to NEFT gateway constraints
+- Maker and checker must be different CBS users; same branch or linked branch as per existing CBS rules
+- Audit log is append-only; no purge before retention period
+- Bulk NEFT available only during CBS NEFT processing window (06:00 - 18:00 IST on working days)
+
+10. USER TYPE & CAPABILITY SPECIFICATIONS
+-----------------------------------------
+- MAKER: CBS operator with NEFT_BULK_MAKER role; can upload and submit bulk NEFT files
+- CHECKER: CBS operator with NEFT_BULK_CHECKER role; can approve/reject files above threshold
+- A user cannot have both roles for same branch (segregation of duties)
+- VIEWER: Can view audit log (read-only) for compliance reporting
+
+11. MAKER-CHECKER SPECIFICATIONS
+--------------------------------
+- Maker uploads file; system calculates total amount
+- If total < ED2P: Auto-approved; proceeds to processing
+- If total >= ED2P: Status = PENDING_CHECKER; notifies checker
+- Checker has 4 hours to approve/reject; else auto-escalate to branch manager
+- Checker cannot be same user as maker
+- Checker cannot modify file; only approve or reject with remarks
+- Rejected files can be corrected by maker and re-submitted
+
+12. IMPACT ON DEPENDENT SYSTEMS
+-------------------------------
+- CBS: Direct impact - core changes in NEFT module
+- INB (Internet Banking): No impact - uses different NEFT flow
+- SSK (Smart Sankat): No impact - uses different NEFT flow
+- ATM: No impact
+- POS: No impact
+- LOS: No impact
+- SI/EIS: No impact
+- GBSS: No impact
+- NBC: No impact
+- APY: No impact
+- KIOSK: No impact
+- Micro-services: No impact - CBS is monolithic for NEFT
+- NPS: No impact
+- Notification Engine: Minor - CBS will send notification on checker approval/rejection; uses existing CBS notification interface
+- Finance 1: No impact
+
+13. INTERFACE / INTEGRATION ISSUES DUE TO PARAMETER CHANGES
+-----------------------------------------------------------
+None. ED1P, ED2P, ED3P are internal CBS parameters. NEFT gateway interface (amount, beneficiary, etc.) is unchanged. No external system consumes these parameters.
+
+14. CHANGES IN PARAMETERS TABLE
+-------------------------------
+ED1P: When_to_Set = At deployment / Branch can override. Description = Maximum number of transactions allowed per bulk NEFT file. Default 2000.
+ED2P: When_to_Set = At deployment. Description = Amount in Rs. above which maker-checker is mandatory for bulk NEFT. Default 1000000.
+ED3P: When_to_Set = At deployment. Description = Audit log retention period in months. Default 84 (7 years).
+Error Message: When_to_Set = On validation failure. Description = NEFT_BULK_001 - Batch size exceeds limit. NEFT_BULK_002 - Checker approval pending.
+OfficeDB: No change required.
+
+15. DATA MIGRATION APPLICABILITY
+---------------------------------
+Not applicable. New table CBS_NEFT_AUDIT_LOG starts empty post-deployment. No migration of existing data. Existing CBS_NEFT_BATCH_LOG remains as-is for historical data.
+
+16. IMPLEMENTATION PLAN
+-----------------------
+Phase 1 (Weeks 1-2): Database - Create CBS_NEFT_AUDIT_LOG table; add parameters ED1P, ED2P, ED3P to CBS_SYS_PARAM
+Phase 2 (Weeks 3-4): Code - Modify NEFT_BULK_PROC_JOB for variable batch size; implement maker-checker workflow
+Phase 3 (Weeks 5-6): Testing - Unit, integration, UAT
+Phase 4 (Weeks 7-8): Deployment - Pilot in 5 branches; roll-out to all
+
+17. ARCHIVAL POLICY & PERFORMANCE TESTING
+-----------------------------------------
+- CBS_NEFT_AUDIT_LOG: Archive to cold storage after 7 years (configurable via ED3P)
+- Performance testing: Load test with 2000 transactions per batch; 10 concurrent batches
+- Index CBS_NEFT_AUDIT_LOG on BATCH_ID, TIMESTAMP for archive job
+- New table estimated growth: 50 MB/month; no partitioning required for first 2 years
+
+18. BUSINESS ACCEPTANCE SCENARIO
+--------------------------------
+BAS-1: Maker uploads bulk NEFT file with 1500 transactions, total Rs. 5 Lakh. File auto-processes without checker. Verify audit log has UPLOAD and COMPLETE entries.
+BAS-2: Maker uploads bulk NEFT file with 100 transactions, total Rs. 15 Lakh. File goes to PENDING_CHECKER. Checker approves. Verify processing and audit log.
+BAS-3: Same as BAS-2 but checker rejects. Verify maker receives notification and can re-upload corrected file.
+BAS-4: Maker uploads file with 2500 transactions. Verify rejection with NEFT_BULK_001.
+BAS-5: Verify ED1P=500 (override) limits batch to 500 at branch level.
+
+19. REFERENCES
+--------------
+- RBI NEFT Procedural Guidelines 2023
+- SBI CBS NEFT Module Technical Specification v4.2
+- Email from Compliance: COMP/2024/089 - Audit Trail Requirements
+- BRF-NDVP-2024-001 (this document)

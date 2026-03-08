@@ -1,74 +1,93 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<SolutionDocument>
-    <DocumentHeader>
-        <Organization>State Bank of India</Organization>
-        <DocumentTitle>Solution Document</DocumentTitle>
-        <CRNumber>[Insert CR Number]</CRNumber>
-        <Date>[Insert Date]</Date>
-        <Version>[Insert Version]</Version>
-    </DocumentHeader>
+<SolutionDocument xmlns="http://schemas.sbi-tcs.com/sd/v1">
+    <Header_Solution_Details>Solution Details</Header_Solution_Details>
+    <CR_No></CR_No>
+    <Month></Month>
+    
+    <Overview_Table>
+        <Module></Module>
+        <Functionality></Functionality>
+        <Brief_Description></Brief_Description>
+    </Overview_Table>
 
-    <ModuleInformation>
-        <Module>[Insert NDVP or Module Name]</Module>
-        <Functionality>[Insert Functionality Name]</Functionality>
-        <BriefDescription>[Insert Brief Description of the Requirement]</BriefDescription>
-    </ModuleInformation>
+    <Section_1_CR_Details>
+        <Section_1_1_Scope_of_Change></Section_1_1_Scope_of_Change>
+        <Section_1_2_Executive_Summary></Section_1_2_Executive_Summary>
+    </Section_1_CR_Details>
 
-    <CRDetails>
-        <ScopeOfChange>
-            [Insert detailed scope of the change based on BRD/URF]
-        </ScopeOfChange>
-        <ExecutiveSummary>
-            [Insert high-level executive summary]
-        </ExecutiveSummary>
-    </CRDetails>
+    <Section_2_Solution_Details>
+        <Section_2_1_Existing_Functionality_with_Process_Flow></Section_2_1_Existing_Functionality_with_Process_Flow>
+        <Section_2_2_Technical_Feasibility_of_the_Proposed_Solution></Section_2_2_Technical_Feasibility_of_the_Proposed_Solution>
+        <Section_2_3_Proposed_Solutions_Details></Section_2_3_Proposed_Solutions_Details>
+        <Section_2_4_Assumptions></Section_2_4_Assumptions>
+        <Section_2_5_Log_Writing_in_DB></Section_2_5_Log_Writing_in_DB>
+        <Section_2_6_Limitation></Section_2_6_Limitation>
+        <Section_2_7_User_Type_and_Capability_Specifications></Section_2_7_User_Type_and_Capability_Specifications>
+        <Section_2_8_Maker_Checker_Specifications></Section_2_8_Maker_Checker_Specifications>
+        
+        <Section_2_9_Impact_Dependencies_on_Other_Functionality>
+            <!-- Table format: 3 column groups of Application | Impact (Y/N). Impact values: Y or N only. -->
+            <Table_Row_1>
+                <Application>SI / EIS</Application><Impact></Impact>
+                <Application>ATM</Application><Impact></Impact>
+                <Application>POS</Application><Impact></Impact>
+            </Table_Row_1>
+            <Table_Row_2>
+                <Application>LOS</Application><Impact></Impact>
+                <Application>INB</Application><Impact></Impact>
+                <Application>SSK</Application><Impact></Impact>
+            </Table_Row_2>
+            <Table_Row_3>
+                <Application>GBSS</Application><Impact></Impact>
+                <Application>NBC</Application><Impact></Impact>
+                <Application>APY</Application><Impact></Impact>
+            </Table_Row_3>
+            <Table_Row_4>
+                <Application>KIOSK</Application><Impact></Impact>
+                <Application>Micro service</Application><Impact></Impact>
+                <Application>NPS</Application><Impact></Impact>
+            </Table_Row_4>
+            <Table_Row_5>
+                <Application>Notification Engine</Application><Impact></Impact>
+                <Application>Finance 1</Application><Impact></Impact>
+                <Application>CBS</Application><Impact></Impact>
+            </Table_Row_5>
+        </Section_2_9_Impact_Dependencies_on_Other_Functionality>
 
-    <SolutionDetails>
-        <ExistingFunctionalityWithProcessFlow>
-            [Insert details of existing functionality and current process flow]
-        </ExistingFunctionalityWithProcessFlow>
-        <TechnicalFeasibility>
-            [Insert technical feasibility of the proposed solution]
-        </TechnicalFeasibility>
-        <ProposedSolutionDetails>
-            [Insert comprehensive details of the proposed architecture and solution]
-        </ProposedSolutionDetails>
-        <BusinessAcceptanceScenario>
-            [Insert business acceptance criteria and scenarios]
-        </BusinessAcceptanceScenario>
-        <Assumptions>
-            [Insert technical and business assumptions]
-        </Assumptions>
-        <Limitations>
-            [Insert technical and business limitations]
-        </Limitations>
-        <UserTypeOrCapabilitySpecifications>
-            [Insert User Type or Capability Specifications, or "NA" if not applicable]
-        </UserTypeOrCapabilitySpecifications>
-        <MakerCheckerSpecifications>
-            [Insert Maker Checker Specifications, or "NA" if not applicable]
-        </MakerCheckerSpecifications>
-        <DataMigrationApplicability>
-            [Insert Data Migration Applicability (e.g., Not applicable)]
-        </DataMigrationApplicability>
-    </SolutionDetails>
+        <Section_2_10_Interface_or_Integration_issues_due_to_Parameter_Changes></Section_2_10_Interface_or_Integration_issues_due_to_Parameter_Changes>
+        
+        <Section_2_11_Changes_in_Parameters_Table>
+            <Row_ED1P>
+                <Type>ED1P</Type>
+                <When_to_Set></When_to_Set>
+                <Description></Description>
+            </Row_ED1P>
+            <Row_ED2P>
+                <Type>ED2P</Type>
+                <When_to_Set></When_to_Set>
+                <Description></Description>
+            </Row_ED2P>
+            <Row_ED3P>
+                <Type>ED3P</Type>
+                <When_to_Set></When_to_Set>
+                <Description></Description>
+            </Row_ED3P>
+            <Row_Error_Message>
+                <Type>Error Message</Type>
+                <When_to_Set></When_to_Set>
+                <Description></Description>
+            </Row_Error_Message>
+            <Row_OfficeDB>
+                <Type>OfficeDB</Type>
+                <When_to_Set></When_to_Set>
+                <Description></Description>
+            </Row_OfficeDB>
+        </Section_2_11_Changes_in_Parameters_Table>
 
-    <References>
-        [Insert References, Emails, or supporting document links]
-    </References>
-
-    <DocumentControl>
-        <ProjectDetails>
-            <Customer>State Bank of India</Customer>
-            <Project>SBI CBS Development</Project>
-            <DocumentName>Solution Document</DocumentName>
-        </ProjectDetails>
-        <VersionHistory>
-            [Insert version history table]
-        </VersionHistory>
-        <SignOff>
-            [Insert Sign-off details]
-        </SignOff>
-    </DocumentControl>
-
+        <Section_2_12_Data_Migration_Applicability></Section_2_12_Data_Migration_Applicability>
+        <Section_2_13_Implementation_Plan></Section_2_13_Implementation_Plan>
+        <Section_2_14_Archival_Policy_for_new_Tables_performance_Testing_Required></Section_2_14_Archival_Policy_for_new_Tables_performance_Testing_Required>
+        <Section_2_15_Business_Acceptance_Scenario></Section_2_15_Business_Acceptance_Scenario>
+        <Section_2_16_References></Section_2_16_References>
+    </Section_2_Solution_Details>
 </SolutionDocument>

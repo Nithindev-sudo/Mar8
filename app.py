@@ -1,8 +1,10 @@
 import streamlit as st
 import os
 import io
+import re
 import PyPDF2
 import docx
+from docx import Document
 import json
 import markdown
 from fpdf import FPDF
@@ -239,6 +241,231 @@ def generate_pdf(md_text):
         pdf.multi_cell(0, 5, text=md_text)
     return bytes(pdf.output())
 
+# --- SD Raw Format: Extract sections from generated SD and fill DOCX template ---
+RAW_SD_TEMPLATE_PATH = "SD Raw Format.docx"
+SD_SECTION_PATTERNS = [
+    (r"cr\s*no|cr_no", "CR_No"),
+    (r"^month$", "Month"),
+    (r"^module$", "Module"),
+    (r"^functionality$", "Functionality"),
+    (r"brief\s*description", "Brief_Description"),
+    (r"scope\s*of\s*change", "Section_1_1_Scope_of_Change"),
+    (r"executive\s*summary", "Section_1_2_Executive_Summary"),
+    (r"existing\s*functionality|process\s*flow", "Section_2_1_Existing_Functionality_with_Process_Flow"),
+    (r"technical\s*feasibility", "Section_2_2_Technical_Feasibility_of_the_Proposed_Solution"),
+    (r"proposed\s*solution|solution\s*details", "Section_2_3_Proposed_Solutions_Details"),
+    (r"^assumptions$", "Section_2_4_Assumptions"),
+    (r"log\s*writing|log\s*writing\s*in\s*db", "Section_2_5_Log_Writing_in_DB"),
+    (r"limitation|limitations", "Section_2_6_Limitation"),
+    (r"user\s*type|capability\s*specifications", "Section_2_7_User_Type_and_Capability_Specifications"),
+    (r"maker\s*checker", "Section_2_8_Maker_Checker_Specifications"),
+    (r"impact|dependencies", "Section_2_9_Impact_Dependencies_on_Other_Functionality"),
+    (r"interface|integration\s*issues|parameter\s*changes", "Section_2_10_Interface_or_Integration_issues_due_to_Parameter_Changes"),
+    (r"changes\s*in\s*parameters", "Section_2_11_Changes_in_Parameters_Table"),
+    (r"data\s*migration", "Section_2_12_Data_Migration_Applicability"),
+    (r"implementation\s*plan", "Section_2_13_Implementation_Plan"),
+    (r"archival\s*policy", "Section_2_14_Archival_Policy_for_new_Tables_performance_Testing_Required"),
+    (r"business\s*acceptance\s*scenario", "Section_2_15_Business_Acceptance_Scenario"),
+    (r"^references$", "Section_2_16_References"),
+]
+
+def extract_sections_from_generated_sd(md_text):
+    """Extract section content from generated SD markdown for template filling."""
+    sections = {}
+    parts = re.split(r"^(#{1,6}\s+.+)$", md_text, flags=re.MULTILINE)
+    current_header = None
+    current_content = []
+    for part in parts:
+        part = part.strip()
+        if not part:
+            continue
+        if re.match(r"^#{1,6}\s+", part):
+            if current_header and current_content:
+                content = "\n".join(current_content).strip()
+                if content:
+                    sections[current_header] = content
+            current_header = None
+            header_text = re.sub(r"^#{1,6}\s+", "", part).strip()
+            header_clean = re.sub(r"[^\w\s]", "", header_text).lower()
+            for pattern, key in SD_SECTION_PATTERNS:
+                if re.search(pattern, header_clean, re.I):
+                    current_header = key
+                    break
+            if not current_header and header_clean:
+                current_header = "Section_" + re.sub(r"\s+", "_", header_clean)[:50]
+            current_content = []
+        else:
+            current_content.append(part)
+    if current_header and current_content:
+        content = "\n".join(current_content).strip()
+        if content:
+            sections[current_header] = content
+
+    extras = [
+        (r"\*\*Module[:\s]*\*\*\s*(.+?)(?=\n\n|\n\*\*|$)", "Module"),
+        (r"\*\*Functionality[:\s]*\*\*\s*(.+?)(?=\n\n|\n\*\*|$)", "Functionality"),
+        (r"\*\*Brief Description[:\s]*\*\*\s*(.+?)(?=\n\n|\n\*\*|#|$)", "Brief_Description"),
+        (r"\*\*CR No\.?[:\s]*\*\*\s*(\S+)", "CR_No"),
+        (r"\*\*Month\.?[:\s]*\*\*\s*(\S+)", "Month"),
+        (r"(?:^|\n)\s*Module[:\s]+([^\n*]+?)(?=\n\n|\n\*|\n[#A-Z]|$)", "Module"),
+        (r"(?:^|\n)\s*Functionality[:\s]+([^\n*]+?)(?=\n\n|\n\*|\n[#A-Z]|$)", "Functionality"),
+        (r"(?:^|\n)\s*Brief Description[:\s]+([^\n*]+?)(?=\n\n|\n\*|\n[#A-Z]|$)", "Brief_Description"),
+        (r"(?:^|\n)\s*CR No\.?[:\s]+(\S+)", "CR_No"),
+        (r"(?:^|\n)\s*Month\.?[:\s]+(\S+)", "Month"),
+    ]
+    for pattern, key in extras:
+        if key in sections and sections[key]:
+            continue
+        m = re.search(pattern, md_text, re.DOTALL | re.I)
+        if m:
+            val = m.group(1).strip()
+            if val and val not in ("Module", "Functionality", "Brief Description", "CR No", "Month"):
+                sections[key] = val
+    for m in re.finditer(r"\|\s*Module\s*\|\s*([^|]+)\s*\|", md_text, re.I):
+        if "Module" not in sections or not sections["Module"]:
+            sections["Module"] = m.group(1).strip()
+    for m in re.finditer(r"\|\s*Functionality\s*\|\s*([^|]+)\s*\|", md_text, re.I):
+        if "Functionality" not in sections or not sections["Functionality"]:
+            sections["Functionality"] = m.group(1).strip()
+    for m in re.finditer(r"\|\s*Brief Description\s*\|\s*([^|]+)\s*\|", md_text, re.I):
+        if "Brief_Description" not in sections or not sections["Brief_Description"]:
+            sections["Brief_Description"] = m.group(1).strip()
+
+    sections["Generated_SD"] = md_text
+    all_keys = [
+        "CR_No", "Month", "Module", "Functionality", "Brief_Description",
+        "Section_1_1_Scope_of_Change", "Section_1_2_Executive_Summary",
+        "Section_2_1_Existing_Functionality_with_Process_Flow",
+        "Section_2_2_Technical_Feasibility_of_the_Proposed_Solution",
+        "Section_2_3_Proposed_Solutions_Details", "Section_2_4_Assumptions",
+        "Section_2_5_Log_Writing_in_DB", "Section_2_6_Limitation",
+        "Section_2_7_User_Type_and_Capability_Specifications",
+        "Section_2_8_Maker_Checker_Specifications",
+        "Section_2_9_Impact_Dependencies_on_Other_Functionality",
+        "Section_2_10_Interface_or_Integration_issues_due_to_Parameter_Changes",
+        "Section_2_11_Changes_in_Parameters_Table",
+        "Section_2_12_Data_Migration_Applicability",
+        "Section_2_13_Implementation_Plan",
+        "Section_2_14_Archival_Policy_for_new_Tables_performance_Testing_Required",
+        "Section_2_15_Business_Acceptance_Scenario", "Section_2_16_References",
+        "Generated_SD",
+    ]
+    for k in all_keys:
+        if k not in sections:
+            sections[k] = ""
+    return sections
+
+# Map SD Raw Format heading text (or partial match) to section key
+DOC_HEADING_TO_SECTION = {
+    "Module": "Module",
+    "Functionality": "Functionality",
+    "Brief Description": "Brief_Description",
+    "CR No.": "CR_No",
+    "CR No": "CR_No",
+    "Month.": "Month",
+    "Month": "Month",
+    "Scope of Change": "Section_1_1_Scope_of_Change",
+    "Executive Summary": "Section_1_2_Executive_Summary",
+    "Existing Functionality with Process Flow": "Section_2_1_Existing_Functionality_with_Process_Flow",
+    "Technical Feasibility of the Proposed Solution": "Section_2_2_Technical_Feasibility_of_the_Proposed_Solution",
+    "Proposed Solutions Details": "Section_2_3_Proposed_Solutions_Details",
+    "Assumptions": "Section_2_4_Assumptions",
+    "Log Writing in DB": "Section_2_5_Log_Writing_in_DB",
+    "Limitation": "Section_2_6_Limitation",
+    "Limitations": "Section_2_6_Limitation",
+    "User Type and Capability Specifications": "Section_2_7_User_Type_and_Capability_Specifications",
+    "Maker Checker Specifications": "Section_2_8_Maker_Checker_Specifications",
+    "Impact / Dependencies on Other Functionality": "Section_2_9_Impact_Dependencies_on_Other_Functionality",
+    "Impact/Dependencies on Other Functionality": "Section_2_9_Impact_Dependencies_on_Other_Functionality",
+    "Changes in Parameters": "Section_2_11_Changes_in_Parameters_Table",
+    "Interface or Integration issues due to Parameter Changes": "Section_2_10_Interface_or_Integration_issues_due_to_Parameter_Changes",
+    "Data Migration Applicability": "Section_2_12_Data_Migration_Applicability",
+    "Implementation Plan": "Section_2_13_Implementation_Plan",
+    "Archival Policy for new Tables": "Section_2_14_Archival_Policy_for_new_Tables_performance_Testing_Required",
+    "Archival policy for new tables": "Section_2_14_Archival_Policy_for_new_Tables_performance_Testing_Required",
+    "Business Acceptance Scenario": "Section_2_15_Business_Acceptance_Scenario",
+    "Business acceptance scenario": "Section_2_15_Business_Acceptance_Scenario",
+    "References": "Section_2_16_References",
+}
+
+def create_filled_sd_docx(generated_sd):
+    """Copy SD Raw Format.docx, fill section content after each heading, return DOCX bytes."""
+    try:
+        if not os.path.exists(RAW_SD_TEMPLATE_PATH):
+            return None
+        sections = extract_sections_from_generated_sd(generated_sd)
+        doc = Document(RAW_SD_TEMPLATE_PATH)
+        paras = list(doc.paragraphs)
+        i = 0
+        while i < len(paras):
+            p = paras[i]
+            text = p.text.strip()
+            for heading, key in DOC_HEADING_TO_SECTION.items():
+                if heading in text and key in sections and sections[key]:
+                    content = sections[key]
+                    ni = i + 1
+                    if (text in ("CR No.", "CR No", "Month.", "Month") and 
+                        key in ("CR_No", "Month")):
+                        p.add_run("  " + content)
+                    elif ni < len(paras) and not paras[ni].text.strip():
+                        paras[ni].clear()
+                        paras[ni].add_run(content)
+                        i = ni
+                    break
+            i += 1
+        for table in doc.tables:
+            for row in table.rows:
+                cells = row.cells
+                for ci, cell in enumerate(cells):
+                    text = cell.text.strip()
+                    if ci + 1 >= len(cells):
+                        continue
+                    next_cell = cells[ci + 1]
+                    if text == "Module" and sections.get("Module"):
+                        next_cell.paragraphs[0].clear()
+                        next_cell.paragraphs[0].add_run(sections["Module"])
+                    elif text == "Functionality" and sections.get("Functionality"):
+                        next_cell.paragraphs[0].clear()
+                        next_cell.paragraphs[0].add_run(sections["Functionality"])
+                    elif text == "Brief Description" and sections.get("Brief_Description"):
+                        next_cell.paragraphs[0].clear()
+                        next_cell.paragraphs[0].add_run(sections["Brief_Description"])
+                    else:
+                        for heading, key in DOC_HEADING_TO_SECTION.items():
+                            if heading in text and key not in ("Module", "Functionality", "Brief_Description") and key in sections and sections[key]:
+                                if key in sections and sections[key]:
+                                    next_cell.paragraphs[0].clear()
+                                    next_cell.paragraphs[0].add_run(sections[key])
+                                break
+            if len(table.rows) >= 6 and len(table.columns) >= 6:
+                impact_content = sections.get("Section_2_9_Impact_Dependencies_on_Other_Functionality", "")
+                app_to_impact = {}
+                for m in re.finditer(r"\|([^|]+)\|\s*([YN])\s*", impact_content):
+                    app = m.group(1).strip().replace("/", " ")
+                    app_to_impact[app] = m.group(2)
+                apps_by_row_col = [
+                    ("SI /EIS", 1, 1), ("ATM", 1, 3), ("POS", 1, 5),
+                    ("LOS", 2, 1), ("INB", 2, 3), ("SSK", 2, 5),
+                    ("GBSS", 3, 1), ("NBC", 3, 3), ("APY", 3, 5),
+                    ("KIOSK", 4, 1), ("Micro service", 4, 3), ("NPS", 4, 5),
+                    ("Notification Engine", 5, 1), ("Finance 1", 5, 3), ("CBS", 5, 5),
+                ]
+                for app_name, row_idx, col_idx in apps_by_row_col:
+                    if row_idx < len(table.rows):
+                        row = table.rows[row_idx]
+                        if col_idx < len(row.cells):
+                            y_n = app_to_impact.get(app_name, app_to_impact.get(app_name.replace(" ", ""), "N"))
+                            cell = row.cells[col_idx]
+                            for p in cell.paragraphs:
+                                p.clear()
+                                p.add_run(y_n)
+        output = io.BytesIO()
+        doc.save(output)
+        output.seek(0)
+        return output.getvalue()
+    except Exception:
+        return None
+
 # --- Core Synthesis Logic Execution ---
 def execute_synthesis_pipeline(reg, brd, additional, template, api_key):
     """Executes the final prompt and updates the UI state."""
@@ -298,6 +525,18 @@ YOUR MANDATE AND STRICT RULES:
 6.  **STRICT GROUNDING (NO HALLUCINATION):** ONLY use the information explicitly provided in the uploaded documents. Expand deeply on CBS aspects, but do not invent outside the provided context.
 7.  **Handling Missing Info:** If the XML template asks for a specific detail that is NOT present in any of the uploaded source documents (or was filtered out because it wasn't CBS-related), you must explicitly state: *"Information not provided in source documents."*
 8.  **Formatting:** Professional, technical tone. Use Markdown extensively (bolding, bullet points, numbered lists, and sub-headings) to structure the text for readability.
+9.  **Overview_Table (CRITICAL - three fields only):**
+    - **Module:** The module name (e.g., NDVP) from the BRD/URF.
+    - **Functionality:** ONLY the short names of impacted systems as a comma-separated list (e.g., CBS, Notification_Engine). Use names from Section_2_9_Impact_Dependencies. Include ONLY systems with actual impact. Do NOT put feature descriptions here—that belongs in Brief_Description. Do NOT add any extra or duplicate fields.
+    - **Brief_Description:** The feature/enhancement description (e.g., "Enhancement of bulk NEFT processing to support increased batch limits...").
+10. **Section_2_9_Impact_Dependencies_on_Other_Functionality:** Render as a 3-column table matching the template structure. Header: | Application | Impact (Y/N) | Application | Impact (Y/N) | Application | Impact (Y/N) |. Rows: Row1 (SI/EIS, ATM, POS), Row2 (LOS, INB, SSK), Row3 (GBSS, NBC, APY), Row4 (KIOSK, Micro service, NPS), Row5 (Notification Engine, Finance 1, CBS). Impact values ONLY "Y" or "N". Example:
+    | Application | Impact (Y/N) | Application | Impact (Y/N) | Application | Impact (Y/N) |
+    |-------------|--------------|-------------|--------------|-------------|--------------|
+    | SI / EIS | N | ATM | N | POS | N |
+    | LOS | N | INB | N | SSK | N |
+    | GBSS | N | NBC | N | APY | N |
+    | KIOSK | N | Micro service | N | NPS | N |
+    | Notification Engine | Y | Finance 1 | N | CBS | Y |
 """
 
 # --- Sidebar: Configuration ---
@@ -527,14 +766,19 @@ if st.session_state.generated_sd:
                     st.rerun()
             
     with col2:
-        pdf_bytes = generate_pdf(st.session_state.generated_sd)
-        st.download_button(
-            label="📥 Download as PDF",
-            data=pdf_bytes,
-            file_name="Synthesized_Solution_Document.pdf",
-            mime="application/pdf",
-            use_container_width=True
-        )
+        filled_docx = create_filled_sd_docx(st.session_state.generated_sd)
+        if filled_docx:
+            cr_label = st.session_state.get("current_cr", "SD").strip() or "SD"
+            st.download_button(
+                label="📥 Download SD (DOCX)",
+                data=filled_docx,
+                file_name=f"{cr_label}_Solution_Document.docx",
+                mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                use_container_width=True,
+                help="Filled SD Raw Format with logos and layout. Open in Word to print or save as PDF."
+            )
+        else:
+            st.warning("Could not create filled DOCX. Ensure SD Raw Format.docx exists in the project folder.")
         
     with col3:
         if st.button("❌ Discard Output & Start Over", key="discard_btn", use_container_width=True):
